@@ -1,3 +1,5 @@
+from FPSim2 import FPSim2Engine
+from FPSim2.io import create_db_file
 from FPSim2.io.chem import (
     smi_mol_supplier,
     sdf_mol_supplier,
@@ -6,7 +8,8 @@ from FPSim2.io.chem import (
     get_bounds_range,
     build_fp,
 )
-from rdkit import Chem
+from rdkit import Chem, DataStructs
+import math
 import tables as tb
 import os
 
@@ -131,3 +134,50 @@ def test_build_fp():
         72057594037927936,
         45,
     )
+
+
+def test_rdkit_pattern_fp_size(tmp_path):
+    smi_a = "Oc1ncccc1"
+    smi_b = "O=c1cccc[nH]1"
+    mol_a = Chem.MolFromSmiles(smi_a)
+    mol_b = Chem.MolFromSmiles(smi_b)
+
+    db_1024 = str(tmp_path / "pattern_1024.h5")
+    create_db_file(
+        [[smi_a, 1], [smi_b, 2]],
+        db_1024,
+        "smiles",
+        "RDKitPattern",
+        {"fpSize": 1024},
+    )
+    fpe_1024 = FPSim2Engine(db_1024)
+    assert fpe_1024.fps.shape == (2, 18)  # mol_id + 16 uint64 words + popcnt
+    expected_1024 = DataStructs.TanimotoSimilarity(
+        Chem.PatternFingerprint(mol_a, fpSize=1024),
+        Chem.PatternFingerprint(mol_b, fpSize=1024),
+    )
+    res_1024 = dict(fpe_1024.similarity(smi_a, 0.0))
+    assert math.isclose(res_1024[2], expected_1024, rel_tol=1e-6)
+
+
+def test_rdkit_pattern_tautomer_fingerprints(tmp_path):
+    smi_a = "Oc1ncccc1"
+    smi_b = "O=c1cccc[nH]1"
+    mol_a = Chem.MolFromSmiles(smi_a)
+    mol_b = Chem.MolFromSmiles(smi_b)
+
+    db_taut = str(tmp_path / "pattern_taut.h5")
+    create_db_file(
+        [[smi_a, 1], [smi_b, 2]],
+        db_taut,
+        "smiles",
+        "RDKitPattern",
+        {"fpSize": 2048, "tautomerFingerprints": True},
+    )
+    fpe_taut = FPSim2Engine(db_taut)
+    expected_taut = DataStructs.TanimotoSimilarity(
+        Chem.PatternFingerprint(mol_a, fpSize=2048, tautomerFingerprints=True),
+        Chem.PatternFingerprint(mol_b, fpSize=2048, tautomerFingerprints=True),
+    )
+    res_taut = dict(fpe_taut.similarity(smi_a, 0.0))
+    assert math.isclose(res_taut[2], expected_taut, rel_tol=1e-6)
