@@ -36,7 +36,7 @@ FP_FUNCS = {
     "RDKit": lambda m, **kwargs: rdFingerprintGenerator.GetRDKitFPGenerator(
         **kwargs
     ).GetFingerprint(m),
-    "RDKitPattern": lambda m, **kwargs: Chem.PatternFingerprint(m),
+    "RDKitPattern": lambda m, **kwargs: Chem.PatternFingerprint(m, **kwargs),
 }
 
 FP_FUNC_DEFAULTS = {
